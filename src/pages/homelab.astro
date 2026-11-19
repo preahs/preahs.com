@@ -13,52 +13,96 @@ const homelabPosts = (await getCollection("blog", ({ data }) => !data.draft && d
   }));
 
 
+const lastUpdated = "November 18, 2026";
+
 const hardware = [
   {
     name: "Dell PowerEdge R730",
     role: "Primary hypervisor",
-    specs: "Dual Xeon E5-2667 v4 · 16 GB DDR4 (expandable to 768 GB) · 8-bay 2.5\" SFF · Dual 750 W PSU",
-    notes: "Runs Proxmox VE. All services live here as LXC containers. Paired with an APC UPS for power protection.",
+    specs: "Dual Xeon E5-2667 v4 · 16 GB DDR4 (expandable to 768 GB) · 8-bay 2.5\" SFF · Dual 750 W PSU · 2× 4 TB Seagate 2.5\" HDD (single linear LVM volume, ~7.2 TiB)",
+    notes: "Runs Proxmox VE. Nearly everything is here as LXC containers, and the data pool holds the media library, photos, music, books, and Nextcloud files. The pool has no redundancy, so the backups below are its only protection.",
   },
   {
     name: "Synology NAS",
-    role: "Network-attached storage",
+    role: "Backup target",
     specs: "8 TB HDD (personal) · 16 TB HDD (shared with brother)",
-    notes: "Primary storage for media, backups, and large files. The machine that started it all, acquired June 14, 2024.",
+    notes: "Receives the Proxmox backups and restic repositories from the R730, plus large files. Media used to be here before moving to the R730 pool. The machine that started it all, acquired June 14, 2024.",
   },
   {
-    name: "Dell Optiplex",
-    role: "Remote access node",
+    name: "Dell OptiPlex",
+    role: "Spare node",
     specs: "Repurposed desktop PC",
-    notes: "Previously a dedicated Minecraft server host. Now a remote desktop endpoint at my parents' house, letting me access the lab network easily.",
+    notes: "Previously a Minecraft server host, then a remote desktop jump point. The Tailscale subnet router has taken over that job, so it's waiting on its next role as a k3s node.",
   },
 ];
 
 const services = [
-  { name: "Jellyfin", category: "Media", url: "https://jellyfin.org", desc: "Open-source media server for movies, TV, and music. I mainly stream it to Apple TV via Infuse." },
-  { name: "Plex", category: "Media", url: "https://plex.tv", desc: "Media server for streaming my personal movie, TV, and music library to any device. Mainly used as a backup for Jellyfin (boo Plex)." },
-  { name: "Audiobookshelf", category: "Media", url: "https://www.audiobookshelf.org", desc: "Self-hosted audiobook and podcast server with cross-device progress sync. Man I love this app!" },
-  { name: "Seerr", category: "Media", url: "https://docs.seerr.dev", desc: "Media request frontend for Plex. Lets users request new movies and shows." },
-  { name: "Arr Suite", category: "Media", url: null, desc: "Sonarr, Radarr, and others for automated media library management and downloading." },
+  // Media
+  { name: "Jellyfin", category: "Media", url: "https://jellyfin.org", desc: "Open-source media server for movies and TV. I mainly stream it to Apple TV via Infuse. Friends and family sign in through authentik." },
+  { name: "Plex", category: "Media", url: "https://plex.tv", desc: "Media server for streaming my personal movie and TV library to any device. Mainly used as a backup for Jellyfin (boo Plex)." },
+  { name: "Seerr", category: "Media", url: "https://docs.seerr.dev", desc: "Media request frontend. Lets users request new movies and shows." },
+  { name: "Arr Suite", category: "Media", url: null, desc: "Sonarr, Radarr, and others for automated media library management." },
   { name: "Immich", category: "Media", url: "https://immich.app", desc: "Self-hosted Google Photos alternative with ML-powered face and object recognition." },
-  { name: "Kavita", category: "Media", url: "https://www.kavitareader.com", desc: "Self-hosted e-book, manga, and comic reader with a clean library interface." },
-  { name: "RomM", category: "Media", url: "https://romm.app", desc: "ROM manager and player for retro game preservation, with metadata and cover art." },
+  { name: "MeTube", category: "Media", url: "https://github.com/alexta69/metube", desc: "Web UI for yt-dlp. Paste a link, get a local copy of the video or audio." },
+  { name: "Bookorbit", category: "Media", url: "https://github.com/bookorbit/bookorbit", desc: "Self-hosted e-reading platform for my ebook and comic library." },
+  // Music
+  { name: "Navidrome", category: "Music", url: "https://www.navidrome.org", desc: "Lightweight music server with a Subsonic-compatible API, so it works with just about any music app." },
+  { name: "Aurral", category: "Music", url: "https://github.com/lklynet/aurral", desc: "Music discovery for finding new artists and albums to add to the library." },
+  // Finance / productivity
   { name: "Actual Budget", category: "Finance", url: "https://actualbudget.org", desc: "Local-first envelope budgeting app. One of my most-used services. Completely changed how I manage money and I'm grateful." },
   { name: "Tandoor", category: "Productivity", url: "https://tandoor.dev", desc: "Recipe manager and meal planner with ingredient scaling, shopping lists, and nutrition tracking." },
-  { name: "Karakeep", category: "Productivity", url: "https://karakeep.app", desc: "Bookmark and read-later manager with tagging, full-text search, and article archiving." },
-  { name: "Joplin Server", category: "Productivity", url: "https://joplinapp.org", desc: "Sync backend for Joplin, my open-source encrypted note-taking app of choice." },
-  { name: "Trek", category: "Productivity", url: "https://github.com/mauriceboe/TREK", desc: "Self-hosted travel and trip planner with real-time collaboration, interactive maps, budgets, packing lists, and PWA support." },
+  { name: "Nextcloud", category: "Productivity", url: "https://nextcloud.com", desc: "Self-hosted file sync and cloud storage, deployed with NextcloudPi. Its data is on the R730 pool." },
+  { name: "CouchDB", category: "Productivity", url: "https://couchdb.apache.org", desc: "Sync backend for Obsidian LiveSync, keeping my notes in step across every device." },
   { name: "Paperless-ngx", category: "Docs", url: "https://docs.paperless-ngx.com", desc: "Document management system that OCRs and indexes physical and digital documents." },
-  { name: "TheLounge", category: "Social", url: "https://thelounge.chat", desc: "Web-based IRC client that stays connected 24/7 and keeps full channel logs." },
-  { name: "CraftyController", category: "Gaming", url: "https://craftycontrol.com", desc: "Web-based Minecraft server manager for spinning up and monitoring game server instances." },
+  // Gaming
+  { name: "Pelican Panel + Wings", category: "Gaming", url: "https://pelican.dev", desc: "Game server management panel (Pelican) and its node daemon (Wings) for running game servers in containers." },
+  // Security / identity
+  { name: "authentik", category: "Security / Identity", url: "https://goauthentik.io", desc: "Identity provider and SSO. Its LDAP outpost backs Jellyfin logins for friends and family, so there's one account to manage per person." },
+  // Monitoring
+  { name: "Prometheus / Grafana / Alertmanager", category: "Monitoring", url: "https://prometheus.io", desc: "Metrics, dashboards, and alert routing for the host, drives, guests, and ~40 service probes." },
+  { name: "ntfy", category: "Monitoring", url: "https://ntfy.sh", desc: "Simple push notification server. Alerts and backup results land on my phone." },
+  // Infra
+  { name: "Tailscale subnet router", category: "Infra", url: "https://tailscale.com", desc: "Advertises the lab network to my tailnet, so any of my devices can reach it without Tailscale in every container." },
   { name: "Cloudflared", category: "Infra", url: "https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/", desc: "Cloudflare Tunnel daemon. Exposes selected services to the internet without opening firewall ports." },
-  { name: "Tailscale", category: "Infra", url: "https://tailscale.com", desc: "WireGuard-based mesh VPN for accessing private services remotely without full public exposure." },
-  { name: "Homepage", category: "Infra", url: "https://github.com/gethomepage/homepage", desc: "Customizable dashboard aggregating all services with live status widgets." },
-  { name: "Homarr", category: "Infra", url: "https://homarr.dev", desc: "Another dashboard option with a drag-and-drop layout and deep service integrations." },
-  { name: "OpenCloud", category: "Infra", url: "https://opencloud.eu", desc: "Self-hosted cloud storage and file sync, an open-source alternative to Nextcloud." },
   { name: "Forgejo", category: "Infra", url: "https://forgejo.org", desc: "Self-hosted Git forge. Powers git.preahs.com for personal code and project hosting." },
-  { name: "Forgejo Runners", category: "Infra", url: null, desc: "CI/CD runners for Forgejo Actions, enabling automated builds and deployments from the forge." },
-  { name: "ntfy", category: "Infra", url: "https://ntfy.sh", desc: "Simple push notification server. Sends alerts from any service to my phone via a topic URL." },
+  { name: "Forgejo Runners", category: "Infra", url: null, desc: "CI/CD runners for Forgejo Actions: automated builds, deployments, and Trivy + Gitleaks scans." },
+];
+
+const runningCount = services.length;
+
+const backupLayers = [
+  {
+    label: "Layer 1",
+    title: "Proxmox vzdump",
+    body: "Scheduled backup jobs snapshot every container and VM to the Synology. If a guest breaks, I restore the whole thing.",
+  },
+  {
+    label: "Layer 2",
+    title: "restic",
+    body: "Versioned, deduplicated, file-level backups of the pool folders (photos, music, nextcloud-data, Calibre Library, comics) pushed to the Synology. If I delete a file or a folder gets mangled, I pull back just that.",
+  },
+  {
+    label: "Alerting",
+    title: "ntfy",
+    body: "Every backup run reports success or failure to ntfy, so a silent failure shows up on my phone instead of during a restore.",
+  },
+];
+
+const security = [
+  { title: "No open ports", body: "Nothing on the home router is forwarded. Public traffic arrives through outbound-only Cloudflare Tunnels." },
+  { title: "Single sign-on", body: "authentik handles identity, so access is granted and revoked in one place." },
+  { title: "Tailscale-only admin", body: "Proxmox, iDRAC, Grafana, and every other admin interface are reachable only on the LAN or the tailnet." },
+  { title: "Scanning in CI", body: "Forgejo Actions runs Trivy for vulnerable dependencies and images, and Gitleaks for committed secrets." },
+];
+
+const roadmap = [
+  { title: "Off-site backups (3-2-1)", body: "restic to cloud object storage, so a fire or flood doesn't take the backups with it." },
+  { title: "UPS monitoring with NUT", body: "Alerts on power loss and a clean, automatic shutdown before the battery runs out." },
+  { title: "Lab VLAN + OPNsense", body: "Segment the lab from the rest of the house network behind a proper firewall." },
+  { title: "Ansible / IaC", body: "Make the lab rebuildable from code instead of from memory and runbooks." },
+  { title: "Move off Docker-in-LXC", body: "Run containerized apps in a VM or natively instead of nesting Docker inside LXC." },
+  { title: "k3s on the OptiPlex", body: "A small Kubernetes cluster to learn on, separate from the services people rely on." },
+  { title: "Active Directory lab", body: "A Windows domain to practice AD administration, Group Policy, and identity management." },
 ];
 
 const categories = [...new Set(services.map((s) => s.category))];
@@ -72,12 +116,94 @@ const categories = [...new Set(services.map((s) => s.category))];
   <!-- ---------- page header ---------- -->
   <section class="hero">
     <h1>Homelab</h1>
+    <p class="updated">Last updated: {lastUpdated}</p>
     <p class="hero-sub">
       A tour of the self-hosted infrastructure I run, maintain, and learn from.
       It started with a Synology NAS and a confusing start in 2024. It has since grown
       into a rack server, 20+ services, and a lot of hard-won sysadmin knowledge.
       For the write-ups, see the <a href="#writing">blog posts below</a>. To ask me questions about any of it, or ask for help setting up your own infrastructure, please <a href="mailto:contact@preahs.com">reach out via email!</a>
     </p>
+  </section>
+
+  <!-- ---------- architecture ---------- -->
+  <section class="block">
+    <div class="block-head">
+      <h2>Architecture</h2>
+    </div>
+    <figure class="diagram">
+      <div class="diagram-scroll">
+        <svg viewBox="0 0 640 418" role="img" aria-labelledby="arch-title arch-desc">
+          <title id="arch-title">Homelab architecture</title>
+          <desc id="arch-desc">My devices reach the lab over Tailscale through a subnet router. Public traffic comes through Cloudflare over an outbound-only tunnel. The R730 runs Proxmox with the subnet router, cloudflared, monitoring, authentik, and app containers, and backs up to the Synology NAS. The Matrix homeserver runs on a separate VPS. Everything at the house is on solar and a UPS.</desc>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" class="d-arrowhead" />
+            </marker>
+          </defs>
+
+          <!-- outside the house -->
+          <rect class="d-box" x="20" y="16" width="135" height="54" rx="6" />
+          <text class="d-title" x="87.5" y="39" text-anchor="middle">My devices</text>
+          <text class="d-sub" x="87.5" y="56" text-anchor="middle">on the tailnet</text>
+
+          <rect class="d-box" x="175" y="16" width="135" height="54" rx="6" />
+          <text class="d-title" x="242.5" y="39" text-anchor="middle">Cloudflare</text>
+          <text class="d-sub" x="242.5" y="56" text-anchor="middle">public traffic</text>
+
+          <rect class="d-box" x="485" y="16" width="135" height="54" rx="6" />
+          <text class="d-title" x="552.5" y="39" text-anchor="middle">VPS</text>
+          <text class="d-sub" x="552.5" y="56" text-anchor="middle">Matrix homeserver</text>
+
+          <!-- the house -->
+          <rect class="d-site" x="20" y="104" width="600" height="298" rx="8" />
+          <text class="d-label" x="604" y="390" text-anchor="end">Solar + APC BX1500M UPS</text>
+
+          <!-- R730 -->
+          <rect class="d-host" x="36" y="122" width="372" height="244" rx="6" />
+          <text class="d-title" x="52" y="354">R730 · Proxmox VE</text>
+
+          <rect class="d-chip" x="52" y="154" width="108" height="50" rx="5" />
+          <text class="d-chip-t" x="106" y="176" text-anchor="middle">Subnet router</text>
+          <text class="d-sub" x="106" y="192" text-anchor="middle">Tailscale</text>
+
+          <rect class="d-chip" x="168" y="154" width="108" height="50" rx="5" />
+          <text class="d-chip-t" x="222" y="176" text-anchor="middle">cloudflared</text>
+          <text class="d-sub" x="222" y="192" text-anchor="middle">tunnel</text>
+
+          <rect class="d-chip" x="284" y="154" width="108" height="50" rx="5" />
+          <text class="d-chip-t" x="338" y="176" text-anchor="middle">Monitoring</text>
+          <text class="d-sub" x="338" y="192" text-anchor="middle">→ ntfy → phone</text>
+
+          <rect class="d-chip" x="52" y="216" width="108" height="50" rx="5" />
+          <text class="d-chip-t" x="106" y="238" text-anchor="middle">authentik</text>
+          <text class="d-sub" x="106" y="254" text-anchor="middle">SSO · LDAP</text>
+
+          <rect class="d-chip" x="168" y="216" width="224" height="50" rx="5" />
+          <text class="d-chip-t" x="280" y="238" text-anchor="middle">App containers</text>
+          <text class="d-sub" x="280" y="254" text-anchor="middle">media, music, files, games…</text>
+
+          <rect class="d-chip" x="52" y="278" width="340" height="46" rx="5" />
+          <text class="d-chip-t" x="222" y="298" text-anchor="middle">Data pool · 2× 4 TB LVM</text>
+          <text class="d-sub" x="222" y="314" text-anchor="middle">no redundancy</text>
+
+          <!-- Synology + OptiPlex -->
+          <rect class="d-host" x="432" y="122" width="172" height="120" rx="6" />
+          <text class="d-title" x="518" y="168" text-anchor="middle">Synology NAS</text>
+          <text class="d-sub" x="518" y="190" text-anchor="middle">backup target</text>
+          <text class="d-sub" x="518" y="208" text-anchor="middle">vzdump + restic</text>
+
+          <rect class="d-host" x="432" y="268" width="172" height="98" rx="6" />
+          <text class="d-title" x="518" y="304" text-anchor="middle">OptiPlex</text>
+          <text class="d-sub" x="518" y="326" text-anchor="middle">spare · future k3s</text>
+
+          <!-- flows -->
+          <line class="d-flow" x1="106" y1="70" x2="106" y2="152" marker-end="url(#arrow)" />
+          <line class="d-flow" x1="242.5" y1="152" x2="242.5" y2="72" marker-end="url(#arrow)" />
+          <text class="d-note" x="250" y="100">outbound only</text>
+          <line class="d-flow" x1="408" y1="300" x2="430" y2="200" marker-end="url(#arrow)" />
+        </svg>
+      </div>
+    </figure>
   </section>
 
   <!-- ---------- hardware ---------- -->
@@ -97,6 +223,16 @@ const categories = [...new Set(services.map((s) => s.category))];
         </div>
       ))}
     </div>
+
+    <h3 class="sub-head">Power</h3>
+    <div class="prose">
+      <p>
+        The lab runs on solar panels. That keeps the electricity bill
+        sane for a rack server that never sleeps. Behind that, an <strong>APC BX1500M</strong> UPS protects
+        the R730, the Synology, and the OptiPlex, riding out brief outages and the surges that have
+        already cost me a NIC port once. Wiring the UPS into monitoring with NUT is on the roadmap.
+      </p>
+    </div>
   </section>
 
   <!-- ---------- networking & access ---------- -->
@@ -106,20 +242,25 @@ const categories = [...new Set(services.map((s) => s.category))];
     </div>
     <div class="prose">
       <p>
-        The PowerEdge runs <strong>Proxmox VE</strong> as the hypervisor. Each service lives in its own
+        The PowerEdge runs <strong>Proxmox VE</strong> as the hypervisor. Each service is in its own
         LXC container, lightweight, isolated, and easy to snapshot and restore.
       </p>
       <p>
         Remote access works in two layers. <strong>Tailscale</strong> provides a private WireGuard mesh
-        for services I never want publicly exposed. For services intended to be reachable on the open web,
-        I use <strong>Cloudflare Tunnels</strong>: no open firewall ports, free TLS, and DDoS protection
-        included. The tunnel daemon (cloudflared) runs as its own container and proxies
-        traffic inbound.
+        for everything I never want publicly exposed. A dedicated <strong>subnet router</strong> container
+        advertises the lab network to my tailnet, so my laptop and phone can reach any service (or the
+        server's management interface) without installing Tailscale in every container. That's the job
+        the OptiPlex used to do as a remote desktop jump point.
       </p>
       <p>
-        The lab lives at my parents' house (powered by solar panels, which keeps the electricity bill sane).
-        The Dell Optiplex on the same UPS acts as a remote desktop jump point when I need local network
-        access to debug something I can't reach over Tailscale.
+        For the few things meant to be reachable on the open web, I use <strong>Cloudflare Tunnels</strong>:
+        no open firewall ports, free TLS, and DDoS protection included. The tunnel daemon (cloudflared)
+        runs as its own container and dials out to Cloudflare, so nothing at home listens for inbound
+        connections.
+      </p>
+      <p>
+        <strong>authentik</strong> handles identity. Its LDAP outpost backs Jellyfin, so friends and family
+        get one account I can manage (and revoke) in a single place, instead of a pile of per-app logins.
       </p>
     </div>
   </section>
@@ -149,7 +290,7 @@ const categories = [...new Set(services.map((s) => s.category))];
   <section class="block">
     <div class="block-head">
       <h2>Services</h2>
-      <span class="more-static">{services.length} running</span>
+      <span class="more-static">{runningCount} running</span>
     </div>
 
     {categories.map((cat) => (
@@ -170,6 +311,86 @@ const categories = [...new Set(services.map((s) => s.category))];
         </div>
       </div>
     ))}
+  </section>
+
+  <!-- ---------- backups ---------- -->
+  <section class="block">
+    <div class="block-head">
+      <h2>Backups</h2>
+    </div>
+    <div class="prose">
+      <p>
+        The R730's data pool is two drives in a single linear volume with <strong>no redundancy</strong>.
+        If either drive dies, the pool goes with it. That's my trade for capacity, and it means
+        the backups are a bigger deal to me.
+      </p>
+    </div>
+    <div class="layer-list">
+      {backupLayers.map((l) => (
+        <div class="layer">
+          <span class="layer-label">{l.label}</span>
+          <h3>{l.title}</h3>
+          <p>{l.body}</p>
+        </div>
+      ))}
+    </div>
+    <div class="prose">
+      <p>
+        Backups I've never restored from are ultimately unreliable, so I test restores: bringing a container back
+        from a vzdump archive and pulling files out of restic snapshots to check they come back intact.
+      </p>
+      <p>
+        <strong>Something I'm addressing soon:</strong> every copy is in the same building. A fire, flood, or theft
+        takes out the server and the NAS together, so there's no off-site copy yet and this isn't a real
+        3-2-1 setup. Off-site backups (restic to cloud object storage) are at the top of the roadmap.
+      </p>
+    </div>
+  </section>
+
+  <!-- ---------- monitoring ---------- -->
+  <section class="block">
+    <div class="block-head">
+      <h2>Monitoring &amp; alerting</h2>
+    </div>
+    <div class="prose">
+      <p>
+        <strong>Prometheus</strong> scrapes the host, the drives' SMART data, every Proxmox guest, and
+        around forty outside-in service probes. <strong>Grafana</strong> draws the dashboards, and
+        <strong>Alertmanager</strong> groups and routes alerts to <strong>ntfy</strong>, so a dead NIC,
+        a failing drive, or a stopped container shows up on my phone, usually before I'd have noticed.
+      </p>
+      <p>
+        The full setup is in the <a href="/docs/runbooks/homelab-monitoring-and-alerting">monitoring runbook</a>.
+      </p>
+    </div>
+  </section>
+
+  <!-- ---------- security ---------- -->
+  <section class="block">
+    <div class="block-head">
+      <h2>Security posture</h2>
+    </div>
+    <ul class="point-list">
+      {security.map((p) => (
+        <li>
+          <strong>{p.title}.</strong> {p.body}
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <!-- ---------- roadmap ---------- -->
+  <section class="block">
+    <div class="block-head">
+      <h2>Roadmap</h2>
+    </div>
+    <ul class="point-list">
+      {roadmap.map((p) => (
+        <li>
+          <strong>{p.title}.</strong> {p.body}
+        </li>
+      ))}
+    </ul>
   </section>
 
   <!-- ---------- blog posts ---------- -->
@@ -410,4 +631,173 @@ const categories = [...new Set(services.map((s) => s.category))];
     font-size: 0.82rem;
     color: var(--ink-faint);
   }
+
+  .updated {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--ink-faint);
+    margin: -0.25rem 0 0.9rem;
+  }
+
+  .sub-head {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    margin: 1.75rem 0 0.75rem;
+  }
+
+  /* ---------- diagram ---------- */
+  .diagram {
+    margin: 0;
+  }
+
+  .diagram-scroll {
+    overflow-x: auto;
+    background: var(--paper-card);
+    border: 1.5px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 0.75rem;
+  }
+
+  .diagram svg {
+    display: block;
+    width: 100%;
+    min-width: 560px;
+    height: auto;
+  }
+
+  .diagram figcaption {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ink-faint);
+    margin-top: 0.5rem;
+  }
+
+  .d-box, .d-host, .d-chip {
+    fill: var(--paper-card);
+    stroke: var(--rule-strong);
+    stroke-width: 1.5;
+  }
+
+  .d-chip {
+    fill: var(--paper);
+    stroke: var(--rule);
+  }
+
+  .d-site {
+    fill: var(--accent-soft);
+    fill-opacity: 0.35;
+    stroke: var(--rule-strong);
+    stroke-width: 1.5;
+  }
+
+  .d-title, .d-chip-t {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 500;
+    fill: var(--ink);
+  }
+
+  .d-chip-t {
+    font-size: 13.5px;
+  }
+
+  .d-sub, .d-note {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    fill: var(--ink-faint);
+  }
+
+  .d-note {
+    fill: var(--accent);
+  }
+
+  .d-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    fill: var(--accent);
+  }
+
+  .d-flow {
+    stroke: var(--accent);
+    stroke-width: 1.5;
+  }
+
+  .d-arrowhead {
+    fill: var(--accent);
+  }
+
+  /* ---------- backups ---------- */
+  .layer-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 0.75rem;
+    margin: 1.25rem 0;
+  }
+
+  .layer {
+    background: var(--paper-card);
+    border: 1.5px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 0.9rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .layer-label {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .layer h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 1.05rem;
+    color: var(--ink);
+  }
+
+  .layer p {
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+    line-height: 1.55;
+  }
+
+  /* ---------- point lists (security, roadmap) ---------- */
+  .point-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+
+  .point-list li {
+    font-size: 1.02rem;
+    color: var(--ink-soft);
+    line-height: 1.6;
+    border-left: 2px solid var(--rule);
+    padding-left: 1rem;
+  }
+
+  .point-list strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .svc-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem 0.6rem;
+  }
+
 </style>
