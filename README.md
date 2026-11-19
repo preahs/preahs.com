@@ -21,7 +21,7 @@ preahs.com/
 │       └── deploy.yml        # CI/CD pipeline
 ├── public/                   # Static assets (images, favicons, files)
 │   └── files/
-│       └── preah_smith_resume.pdf
+│       └── preah_mayhew_resume.pdf
 ├── src/
 │   ├── components/           # Reusable Astro components
 │   ├── content/              # Markdown blog posts, organized by category
