@@ -1,0 +1,208 @@
+---
+// ============================================================
+//  404 — served by Cloudflare Pages for any path that doesn't
+//  match a built file. Built as a static page, so the requested
+//  path is filled in client-side.
+// ============================================================
+
+import { getCollection } from 'astro:content';
+import { formatDate } from '../lib/blog';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const recentPosts = (await getCollection('blog', ({ data }) => !data.draft))
+  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
+  .slice(0, 3)
+  .map((p) => ({
+    title: p.data.title,
+    href: `/blog/${p.id.replace(/\.mdx?$/, '')}`,
+    date: formatDate(p.data.date),
+  }));
+
+const PLACES = [
+  { href: '/', label: 'home' },
+  { href: '/blog', label: 'blog' },
+  { href: '/docs', label: 'docs' },
+  { href: '/recipes', label: 'recipes' },
+];
+---
+
+<BaseLayout
+  title="Page not found"
+  description="This page doesn't exist, or it moved. Here are a few places to go instead."
+>
+  <meta slot="head" name="robots" content="noindex" />
+
+  <section class="nf">
+    <div class="nf-cup" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path class="steam" d="M10 2v2" />
+        <path class="steam" d="M14 2v2" />
+        <path class="steam" d="M6 2v2" />
+        <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 1 1 1 0 8h-1" />
+      </svg>
+    </div>
+
+    <p class="kicker">error 404 · page not found</p>
+    <h1>Nothing's brewing <span class="hl">here</span>.</h1>
+    <p class="hero-sub">
+      The page you asked for doesn't exist, or it moved while I was rearranging the shelves.
+      Check the address for a typo, or try one of the places below.
+    </p>
+    <p class="nf-path" hidden>
+      <span class="nf-path-label">requested</span>
+      <code id="nf-path"></code>
+    </p>
+
+    <div class="hero-cta">
+      {PLACES.map((p) => <a class="btn" href={p.href}>{p.label}</a>)}
+    </div>
+  </section>
+
+  {recentPosts.length > 0 && (
+    <section class="block">
+      <div class="block-head">
+        <h2>Maybe one of these?</h2>
+        <a class="more" href="/blog">all posts &#8594;</a>
+      </div>
+      <ul class="nf-posts">
+        {recentPosts.map((p) => (
+          <li>
+            <a href={p.href}>{p.title}</a>
+            <span class="nf-date">{p.date}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+</BaseLayout>
+
+<script>
+  const path = window.location.pathname + window.location.search;
+  const el = document.getElementById('nf-path');
+  if (el && path && path !== '/404' && path !== '/404/' && path !== '/404.html') {
+    el.textContent = path;
+    el.parentElement?.removeAttribute('hidden');
+  }
+</script>
+
+<style>
+  .nf {
+    padding: 2.5rem 0 1rem;
+    max-width: 680px;
+  }
+
+  .nf-cup {
+    color: var(--accent);
+    width: 3.2rem;
+    height: 3.2rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .nf-cup svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  /* The cup has gone cold: steam drifts up and fades out. */
+  .steam {
+    animation: drift 3.2s ease-in-out infinite;
+  }
+  .steam:nth-child(2) { animation-delay: 0.5s; }
+  .steam:nth-child(3) { animation-delay: 1s; }
+
+  @keyframes drift {
+    0%   { opacity: 0;   transform: translateY(1.5px); }
+    35%  { opacity: 1; }
+    100% { opacity: 0;   transform: translateY(-2.5px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .steam { animation: none; opacity: 0.35; }
+  }
+
+  .nf h1 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: clamp(2.1rem, 5vw, 3.1rem);
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+    margin-bottom: 1.25rem;
+  }
+
+  .nf .hl {
+    color: var(--accent);
+    border-bottom: 1.5px dashed var(--rule-strong);
+    padding-bottom: 1px;
+  }
+
+  .nf-path {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    margin-top: 0.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+  }
+
+  .nf-path[hidden] { display: none; }
+
+  .nf-path-label {
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 0.7rem;
+  }
+
+  .nf-path code {
+    font-family: var(--font-mono);
+    color: var(--accent);
+    background: oklch(95% 0.005 85);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 0.1em 0.4em;
+    overflow-wrap: anywhere;
+  }
+
+  .nf-posts {
+    list-style: none;
+  }
+
+  .nf-posts li {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.7rem 0;
+    border-bottom: 1.5px dashed var(--rule);
+  }
+
+  .nf-posts li:last-child { border-bottom: none; }
+
+  .nf-posts a {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 1.25rem;
+    letter-spacing: -0.01em;
+    color: var(--accent);
+    text-decoration: none;
+    transition: color 0.15s;
+  }
+
+  .nf-posts a:hover { color: var(--ink); }
+
+  .nf-date {
+    margin-left: auto;
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--ink-faint);
+  }
+
+  @media (max-width: 520px) {
+    .nf-posts li { flex-direction: column; gap: 0.15rem; }
+    .nf-date { margin-left: 0; }
+  }
+</style>

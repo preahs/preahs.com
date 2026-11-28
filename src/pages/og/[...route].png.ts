@@ -36,6 +36,10 @@ const STATIC_PAGES: { route: string; card: OgCard }[] = [
     route: 'homelab',
     card: { title: 'Homelab', meta: 'Hardware, services, networking, and what runs on them' },
   },
+  {
+    route: '404',
+    card: { title: 'Page not found', meta: "Nothing's brewing here", section: '404' },
+  },
 ];
 
 export async function getStaticPaths() {
