@@ -1,0 +1,498 @@
+---
+// ============================================================
+//  /search — client-side full-text search over blog + docs.
+//
+//  The page fetches /search.json (built from the content
+//  collections) and matches in the browser. At a few dozen
+//  entries that's well under 100 KB gzipped, so there's no need
+//  for a search service or a prebuilt inverted index.
+//
+//  Matching: every query word must appear somewhere in the entry
+//  (title, tags, description or body), at the start of a word,
+//  so "art" won't hit "start". "Quoted phrases" match as one
+//  term. Title and tag hits outrank body hits.
+// ============================================================
+
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const notDraft = ({ data }: { data: { draft: boolean } }) => !data.draft;
+const postCount = (await getCollection('blog', notDraft)).length;
+const docCount = (await getCollection('docs', notDraft)).length;
+---
+
+<BaseLayout
+  title="Search"
+  description="Search every post and doc on the site."
+  active="search"
+>
+  <section class="search">
+    <form class="search-form" action="/search" method="get" role="search">
+      <label class="search-label" for="q">Search posts &amp; docs</label>
+      <div class="search-box">
+        <span class="search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </span>
+        <input
+          id="q"
+          name="q"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="proxmox, soup, “nic failure”…"
+          autofocus
+        />
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+      </div>
+
+      <div class="search-scope" role="radiogroup" aria-label="Limit to">
+        <button type="button" class="scope selected" data-scope="" role="radio" aria-checked="true">everything</button>
+        <button type="button" class="scope" data-scope="blog" role="radio" aria-checked="false">blog</button>
+        <button type="button" class="scope" data-scope="docs" role="radio" aria-checked="false">docs</button>
+      </div>
+    </form>
+
+    <div class="feed-here" id="status" aria-live="polite">
+      {postCount} posts and {docCount} docs to search
+    </div>
+
+    <div id="results"></div>
+
+    <noscript>
+      <p class="empty">
+        Search runs in your browser and needs JavaScript. You can still browse
+        the <a href="/blog">blog</a> and <a href="/docs">docs</a> by tag.
+      </p>
+    </noscript>
+  </section>
+</BaseLayout>
+
+<script>
+  import type { SearchDoc } from './search.json.ts';
+
+  interface Hit {
+    doc: SearchDoc;
+    score: number;
+  }
+
+  const input = document.getElementById('q') as HTMLInputElement;
+  const status = document.getElementById('status') as HTMLElement;
+  const results = document.getElementById('results') as HTMLElement;
+  const scopeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.scope'));
+  const idleStatus = status.textContent ?? '';
+
+  let index: SearchDoc[] | null = null;
+  let scope = '';
+
+  // ---- text helpers -------------------------------------------
+  /** Lowercase and strip accents, keeping string length stable. */
+  const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  /** Split a query into terms; "quoted phrases" stay together. */
+  function parseQuery(q: string): string[] {
+    const terms: string[] = [];
+    const re = /"([^"]+)"|“([^”]+)”|(\S+)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(fold(q)))) {
+      const t = (m[1] ?? m[2] ?? m[3]).trim();
+      if (t && !terms.includes(t)) terms.push(t);
+    }
+    return terms;
+  }
+
+  /** Matches a term at the start of a word. */
+  const termRe = (t: string, flags = 'g') =>
+    new RegExp(`(^|[^\\p{L}\\p{N}])(${escapeRe(t)})`, flags + 'u');
+
+  // Folded copies of each doc's fields, computed once per doc.
+  const folded = new WeakMap<SearchDoc, { t: string; d: string; b: string; g: string[] }>();
+  const foldedOf = (doc: SearchDoc) => {
+    let f = folded.get(doc);
+    if (!f) {
+      f = { t: fold(doc.t), d: fold(doc.d), b: fold(doc.b), g: doc.g.map(fold) };
+      folded.set(doc, f);
+    }
+    return f;
+  };
+
+  // ---- scoring ------------------------------------------------
+  function score(doc: SearchDoc, terms: string[], phrase: string): number {
+    const f = foldedOf(doc);
+    let total = 0;
+
+    for (const t of terms) {
+      const re = termRe(t);
+      let s = 0;
+      if (re.test(f.t)) s += 10;
+      if (f.g.includes(t)) s += 8;
+      else if (f.g.some((g) => g.startsWith(t))) s += 4;
+      re.lastIndex = 0;
+      if (re.test(f.d)) s += 4;
+      const bodyHits = f.b.match(termRe(t))?.length ?? 0;
+      s += Math.min(bodyHits, 10);
+      if (s === 0) return 0; // every term has to match somewhere
+      total += s;
+    }
+
+    if (terms.length > 1 && f.t.includes(phrase)) total += 15;
+    return total;
+  }
+
+  function search(q: string): Hit[] {
+    if (!index) return [];
+    const terms = parseQuery(q);
+    if (!terms.length) return [];
+    const phrase = terms.join(' ');
+    return index
+      .filter((doc) => !scope || doc.k === scope)
+      .map((doc) => ({ doc, score: score(doc, terms, phrase) }))
+      .filter((h) => h.score > 0)
+      .sort((a, b) => b.score - a.score); // stable: ties keep newest-first
+  }
+
+  // ---- rendering ----------------------------------------------
+  /** Appends `text` to `el`, wrapping word-start term matches in <mark>. */
+  function highlight(el: HTMLElement, text: string, terms: string[]) {
+    const f = fold(text);
+    const ranges: [number, number][] = [];
+    for (const t of terms) {
+      for (const m of f.matchAll(termRe(t))) {
+        const start = m.index! + m[1].length;
+        ranges.push([start, start + m[2].length]);
+      }
+    }
+    ranges.sort((a, b) => a[0] - b[0]);
+
+    let pos = 0;
+    for (const [s, e] of ranges) {
+      if (s < pos) continue; // overlapping match
+      el.append(text.slice(pos, s));
+      const mark = document.createElement('mark');
+      mark.textContent = text.slice(s, e);
+      el.append(mark);
+      pos = e;
+    }
+    el.append(text.slice(pos));
+  }
+
+  /** A ~220 char window of the body around the first term hit. */
+  function excerpt(doc: SearchDoc, terms: string[]): string | null {
+    const f = foldedOf(doc).b;
+    let first = -1;
+    for (const t of terms) {
+      const m = termRe(t, '').exec(f);
+      if (m && (first === -1 || m.index < first)) first = m.index + m[1].length;
+    }
+    if (first === -1) return null;
+
+    let start = Math.max(0, first - 70);
+    let end = Math.min(doc.b.length, first + 150);
+    if (start > 0) start = doc.b.indexOf(' ', start) + 1 || start;
+    if (end < doc.b.length) end = doc.b.lastIndexOf(' ', end) > first ? doc.b.lastIndexOf(' ', end) : end;
+    return (start > 0 ? '… ' : '') + doc.b.slice(start, end).trim() + (end < doc.b.length ? ' …' : '');
+  }
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    return node;
+  }
+
+  function renderHit({ doc }: Hit, terms: string[]): HTMLElement {
+    const article = el('article', 'preview');
+
+    const title = el('a', 'title');
+    title.href = doc.u;
+    highlight(title, doc.t, terms);
+
+    const desc = el('p', 'desc');
+    highlight(desc, doc.d, terms);
+
+    article.append(title, desc);
+
+    const snip = excerpt(doc, terms);
+    if (snip) {
+      const p = el('p', 'snippet');
+      highlight(p, snip, terms);
+      article.append(p);
+    }
+
+    const meta = el('div', 'meta');
+    const section = el('span', 'section');
+    section.textContent = doc.k === 'docs' ? 'doc' : 'post';
+    const date = el('span');
+    date.textContent = doc.dt;
+    meta.append(section, date);
+
+    if (doc.g.length) {
+      const tags = el('span', 'preview-tags');
+      for (const g of doc.g) {
+        const a = el('a', 'preview-tag');
+        a.href = `/${doc.k}?tag=${encodeURIComponent(g)}`;
+        a.textContent = g;
+        tags.append(a);
+      }
+      meta.append(tags);
+    }
+    article.append(meta);
+    return article;
+  }
+
+  function render() {
+    const q = input.value.trim();
+    results.replaceChildren();
+
+    if (!q) {
+      status.textContent = idleStatus;
+      return;
+    }
+    if (!index) {
+      status.textContent = 'Loading the index…';
+      return;
+    }
+
+    const terms = parseQuery(q);
+    const hits = search(q);
+    const where = scope === 'docs' ? ' in docs' : scope === 'blog' ? ' in the blog' : '';
+
+    status.textContent = '';
+    if (hits.length === 0) {
+      status.append(`Nothing matches `);
+      const b = el('b');
+      b.textContent = q;
+      status.append(b, where + '. Try fewer or shorter words.');
+      return;
+    }
+
+    status.append(`${hits.length} ${hits.length === 1 ? 'result' : 'results'} for `);
+    const b = el('b');
+    b.textContent = q;
+    status.append(b, where);
+
+    results.append(...hits.map((h) => renderHit(h, terms)));
+  }
+
+  // ---- state <-> URL ------------------------------------------
+  function syncUrl() {
+    const url = new URL(window.location.href);
+    const q = input.value.trim();
+    q ? url.searchParams.set('q', q) : url.searchParams.delete('q');
+    scope ? url.searchParams.set('in', scope) : url.searchParams.delete('in');
+    history.replaceState(null, '', url);
+  }
+
+  function setScope(next: string) {
+    scope = next;
+    for (const btn of scopeButtons) {
+      const on = (btn.dataset.scope ?? '') === scope;
+      btn.classList.toggle('selected', on);
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+  }
+
+  let timer: number | undefined;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      render();
+      syncUrl();
+    }, 80);
+  });
+
+  // Enter just re-runs the search in place instead of reloading.
+  input.form!.addEventListener('submit', (e) => {
+    e.preventDefault();
+    render();
+    syncUrl();
+  });
+
+  for (const btn of scopeButtons) {
+    btn.addEventListener('click', () => {
+      setScope(btn.dataset.scope ?? '');
+      render();
+      syncUrl();
+    });
+  }
+
+  // ---- boot ---------------------------------------------------
+  const params = new URLSearchParams(window.location.search);
+  input.value = params.get('q') ?? '';
+  const inParam = params.get('in');
+  if (inParam === 'blog' || inParam === 'docs') setScope(inParam);
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  render();
+
+  fetch('/search.json')
+    .then((r) => {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    })
+    .then((data: SearchDoc[]) => {
+      index = data;
+      render();
+    })
+    .catch(() => {
+      status.textContent = 'Couldn’t load the search index. Try reloading the page.';
+    });
+</script>
+
+<style>
+  .search {
+    max-width: 720px;
+    padding: 1.5rem 0 3rem;
+  }
+
+  .search-label {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-faint);
+    margin-bottom: 0.6rem;
+  }
+
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    border: 1.5px solid var(--rule-strong);
+    border-radius: var(--radius);
+    background: var(--paper-card);
+    padding: 0.55rem 0.8rem;
+    transition: border-color 0.15s;
+  }
+  .search-box:focus-within { border-color: var(--accent); }
+
+  .search-icon { display: flex; color: var(--accent); flex: none; }
+  .search-icon svg { width: 1.2rem; height: 1.2rem; }
+
+  .search-box input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: none;
+    font-family: var(--font-body);
+    font-size: 1.15rem;
+    color: var(--ink);
+  }
+  .search-box input::placeholder { color: var(--ink-faint); }
+  /* Our own icon + the browser's clear button are enough. */
+  .search-box input::-webkit-search-decoration { display: none; }
+
+  .search-kbd {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-faint);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 0 0.4em;
+  }
+  .search-box:focus-within .search-kbd { visibility: hidden; }
+
+  .search-scope {
+    display: flex;
+    gap: 0.4rem;
+    margin: 0.8rem 0 1.4rem;
+  }
+  .scope {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--accent);
+    padding: 0.15em 0.7em;
+    border: 1px solid var(--rule-strong);
+    border-radius: 999px;
+    background: var(--paper-card);
+    cursor: pointer;
+    transition: border-color 0.13s, background 0.13s;
+  }
+  .scope:hover { border-color: var(--accent); }
+  .scope.selected { border-color: var(--accent); background: var(--accent-soft); }
+
+  .feed-here {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ink-faint);
+    margin-bottom: 1.4rem;
+  }
+  .feed-here :global(b) { color: var(--accent); font-weight: 500; }
+
+  .empty { color: var(--ink-faint); font-style: italic; padding: 1rem 0; }
+  .empty a { color: var(--accent); }
+
+  /* ---- results (built client-side, hence :global) ---- */
+  #results :global(.preview) {
+    border-bottom: 1.5px dashed var(--rule);
+    padding-bottom: 1.4rem;
+    margin-bottom: 1.4rem;
+  }
+  #results :global(.preview:last-child) { border-bottom: none; }
+
+  #results :global(.title) {
+    display: block;
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 1.25rem;
+    color: var(--ink);
+    text-decoration: none;
+    margin-bottom: 0.3rem;
+    line-height: 1.25;
+  }
+  #results :global(.title:hover) { color: var(--accent); }
+
+  #results :global(.desc) {
+    font-size: 0.97rem;
+    color: var(--ink-soft);
+    margin-bottom: 0.45rem;
+    line-height: 1.5;
+  }
+
+  #results :global(.snippet) {
+    font-size: 0.9rem;
+    color: var(--ink-faint);
+    line-height: 1.55;
+    margin-bottom: 0.55rem;
+    overflow-wrap: anywhere;
+  }
+
+  #results :global(mark) {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-radius: 2px;
+    padding: 0 0.1em;
+  }
+
+  #results :global(.meta) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--ink-faint);
+  }
+
+  #results :global(.section) {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--folder);
+  }
+
+  #results :global(.preview-tags) { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+  #results :global(.preview-tag) {
+    font-size: 0.72rem;
+    color: var(--accent);
+    padding: 0.1em 0.55em;
+    border: 1px solid var(--rule-strong);
+    border-radius: 999px;
+    background: var(--paper-card);
+    text-decoration: none;
+    transition: border-color 0.13s, background 0.13s;
+  }
+  #results :global(.preview-tag:hover) { border-color: var(--accent); background: var(--accent-soft); }
+</style>

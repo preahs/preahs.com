@@ -18,6 +18,7 @@ const NAV = [
   { href: '/recipes', label: 'recipes', key: 'recipes' },
   { href: '/portfolio', label: 'portfolio', key: 'portfolio' },
   { href: '/about', label: 'about', key: 'about' },
+  { href: '/search', label: 'search', key: 'search' },
 ];
 ---
 
@@ -38,3 +39,16 @@ const NAV = [
     ))}
   </nav>
 </header>
+
+<script>
+  // Press "/" anywhere to jump to search (or focus the box if already there).
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    e.preventDefault();
+    const box = document.getElementById('q') as HTMLInputElement | null;
+    if (box && location.pathname.replace(/\/$/, '') === '/search') box.focus();
+    else location.href = '/search';
+  });
+</script>
