@@ -13,10 +13,10 @@
   --accent-soft:  oklch(93% 0.045 22);
   --folder:       oklch(58% 0.07 95);
 
-  --font-display: "Newsreader", Georgia, serif;
-  --font-body:    "Source Serif 4", Georgia, serif;
-  --font-quote:   "Crimson Pro", Georgia, serif;
-  --font-mono:    "Spline Sans Mono", ui-monospace, monospace;
+  --font-display: "Newsreader Variable", Georgia, serif;
+  --font-body:    "Source Serif 4 Variable", Georgia, serif;
+  --font-quote:   "Crimson Pro Variable", Georgia, serif;
+  --font-mono:    "Spline Sans Mono Variable", ui-monospace, monospace;
 
   --radius: 6px;
   --maxw: 1040px;

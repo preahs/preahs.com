@@ -8,6 +8,21 @@
 
 import { ogPathFor } from '../lib/og';
 
+// Fonts are self-hosted from @fontsource so no page talks to Google.
+// Browsers only download a face once text on the page needs it, so the
+// unicode subsets and the italics cost nothing until used.
+import '@fontsource-variable/newsreader/opsz.css';
+import '@fontsource-variable/source-serif-4/opsz.css';
+import '@fontsource-variable/source-serif-4/opsz-italic.css';
+import '@fontsource-variable/spline-sans-mono/wght.css';
+// Crimson Pro only sets blockquotes, which are always italic.
+import '@fontsource-variable/crimson-pro/wght-italic.css';
+
+// Preloaded so body and heading text render in the right face on first
+// paint instead of swapping in after the CSS is parsed.
+import sourceSerifLatin from '@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2?url';
+import newsreaderLatin from '@fontsource-variable/newsreader/files/newsreader-latin-opsz-normal.woff2?url';
+
 interface Props {
   /** Page name, composed as "{title} — Preah". */
   title: string;
@@ -67,10 +82,6 @@ const ogImage = new URL(ogPathFor(Astro.url.pathname), Astro.site).href;
 <meta name="twitter:image" content={ogImage} />
 <meta name="twitter:image:alt" content={imageAlt} />
 
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link
-  href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300..700;1,300..600&family=Source+Serif+4:opsz,wght@8..60,300..600&family=Spline+Sans+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400..600&display=swap"
-  rel="stylesheet"
-/>
+<link rel="preload" href={sourceSerifLatin} as="font" type="font/woff2" crossorigin />
+<link rel="preload" href={newsreaderLatin} as="font" type="font/woff2" crossorigin />
 <slot />
