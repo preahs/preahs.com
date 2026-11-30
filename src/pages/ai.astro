@@ -1,0 +1,200 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+// Further reading on the open questions around AI. Kept to primary
+// sources: research institutes, standards bodies, and intergovernmental reports.
+const SOURCES = [
+  {
+    href: 'https://internationalaisafetyreport.org/',
+    title: 'International AI Safety Report',
+    note: 'Independent scientific review of AI capabilities and risks, chaired by Yoshua Bengio.',
+  },
+  {
+    href: 'https://hai.stanford.edu/ai-index',
+    title: 'Stanford HAI — AI Index',
+    note: 'Annual data on AI progress, adoption, cost, and responsible-AI incidents.',
+  },
+  {
+    href: 'https://www.iea.org/reports/energy-and-ai',
+    title: 'IEA — Energy and AI',
+    note: 'How much electricity data centers and AI use, and where that is heading.',
+  },
+  {
+    href: 'https://www.technologyreview.com/2025/05/20/1116327/ai-energy-usage-climate-footprint-big-tech/',
+    title: "MIT Technology Review — AI's energy footprint",
+    note: 'A readable look at the climate cost of individual queries and the industry as a whole.',
+  },
+  {
+    href: 'https://www.copyright.gov/ai/',
+    title: 'U.S. Copyright Office — Copyright and AI',
+    note: 'Reports on training data, authorship, and who owns AI-generated work.',
+  },
+  {
+    href: 'https://www.unesco.org/en/artificial-intelligence/recommendation-ethics',
+    title: 'UNESCO — Ethics of AI',
+    note: 'A global framework covering bias, privacy, labor, and human oversight.',
+  },
+  {
+    href: 'https://www.nist.gov/itl/ai-risk-management-framework',
+    title: 'NIST — AI Risk Management Framework',
+    note: 'How organizations are expected to identify and manage AI risks.',
+  },
+];
+---
+
+<BaseLayout
+  title="AI Policy"
+  description="How Preah uses AI on this site: what's written by hand, what AI helps with, and where the ethical questions stand."
+  active="ai"
+>
+  <section class="hero">
+    <h1>AI policy</h1>
+    <p class="hero-sub">
+      Welcome to my AI policy. This is my website, not a robot's. Here's my opinion and stance on it.
+    </p>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>How I see it</h2>
+    </div>
+    <div class="prose">
+      <p>
+        I think AI is a genuinely useful, revolutionary tool. In a very short amount of time it has
+        made menial and repetitive tasks easier for a lot of people, myself included. I've gotten
+        far more done with it than without it.
+      </p>
+      <p>
+        That being said, I understand there are valid ethical concerns about how AI is built and
+        used, from energy and water use to copyright, bias, and labor, and its future is uncertain.
+        I don't think those concerns should be ignored or dismissed. If you want to read up on them, I've
+        listed some trustworthy sources <a href="#reading">below</a>.
+      </p>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>How I use it here</h2>
+    </div>
+    <div class="uses">
+      <div class="use-card">
+        <h3>Written by me</h3>
+        <ul>
+          <li>My personal blog posts, start to finish.</li>
+          <li>Everything I say about myself, my interests, and my life.</li>
+          <li>Most text, including this page. 😱</li>
+          <li>My lab work and documentation drafts, which later I have AI review and clean up to be better formatted and presentable.</li>
+        </ul>
+      </div>
+      <div class="use-card">
+        <h3>Where AI helps</h3>
+        <ul>
+          <li>Menial tasks, like converting images to WebP.</li>
+          <li>Site performance improvements.</li>
+          <li>Cleaning up my technical writing.</li>
+          <li>Feedback on what could make the site better, and the best approach for new features or changes.</li>
+          <li>Learning new skills.</li>
+
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>Rest assured</h2>
+    </div>
+    <div class="prose">
+      <p>
+        This site shows my genuine self: my interests, my character, and my technical depth,
+        regardless of how a given piece of it was implemented. I review the code that goes into it,
+        and I especially review any claims about me and the details of my technical projects and
+        writing. If it's on this site, I stand behind it.
+      </p>
+    </div>
+  </section>
+
+  <section class="block" id="reading">
+    <div class="block-head">
+      <h2>Further reading</h2>
+    </div>
+    <ul class="sources">
+      {SOURCES.map((s) => (
+        <li>
+          <a href={s.href} target="_blank" rel="noopener noreferrer">{s.title}</a>
+          <p>{s.note}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+</BaseLayout>
+
+<style>
+  .prose {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    max-width: 680px;
+  }
+  .prose p {
+    font-size: 1.08rem;
+    color: var(--ink-soft);
+    line-height: 1.7;
+  }
+
+  .prose a,
+  .sources a {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1.5px dashed var(--rule-strong);
+    transition: 0.15s;
+  }
+  .prose a:hover,
+  .sources a:hover { border-bottom-color: var(--accent); }
+
+  .uses {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+  }
+  .use-card {
+    background: var(--paper-card);
+    border: 1.5px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 1.1rem 1.2rem;
+  }
+  .use-card h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 1.1rem;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    margin-bottom: 0.5rem;
+  }
+  .use-card ul {
+    padding-left: 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+  .use-card li {
+    font-size: 0.97rem;
+    color: var(--ink-soft);
+    line-height: 1.55;
+  }
+
+  .sources {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    max-width: 680px;
+  }
+  .sources p {
+    margin-top: 0.2rem;
+    font-size: 0.97rem;
+    color: var(--ink-soft);
+    line-height: 1.5;
+  }
+</style>
