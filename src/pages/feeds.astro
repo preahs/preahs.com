@@ -1,0 +1,142 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { FEEDS } from '../lib/feed';
+
+const site = Astro.site!;
+const feeds = FEEDS.map((f) => ({ ...f, url: new URL(f.href, site).href }));
+---
+
+<BaseLayout
+  title="Feeds"
+  description="RSS feeds for Preah's blog, docs, and recipes."
+  active="feeds"
+>
+  <Fragment slot="head">
+    {feeds.map((f) => (
+      <link rel="alternate" type="application/rss+xml" title={f.title} href={f.href} />
+    ))}
+  </Fragment>
+
+  <section class="hero">
+    <h1>Feeds</h1>
+    <p class="hero-sub">
+      Follow along in your feed reader of choice. Pick whichever of these you
+      care about, each one only updates when there's something new.
+    </p>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>RSS</h2>
+    </div>
+    <ul class="feeds">
+      {feeds.map((f) => (
+        <li class="feed-card">
+          <h3>
+            <span class="feed-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+            </span>
+            {f.label}
+          </h3>
+          <p class="feed-blurb">{f.blurb}</p>
+          <div class="feed-url">
+            <a href={f.href}>{f.url.replace(/^https?:\/\//, '')}</a>
+            <button type="button" class="copy" data-url={f.url} aria-label={`Copy the ${f.label} feed URL`}>copy</button>
+          </div>
+        </li>
+      ))}
+    </ul>
+    <p class="feeds-note">
+      New to RSS? A feed reader collects updates from the sites you follow in
+      one place, with no algorithm and no account on my end. Paste any of
+      these addresses into one and you're set.
+    </p>
+  </section>
+</BaseLayout>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('.feed-card .copy').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.url ?? '');
+        btn.textContent = 'copied';
+      } catch {
+        btn.textContent = 'copy failed';
+      }
+      setTimeout(() => (btn.textContent = 'copy'), 1600);
+    });
+  });
+</script>
+
+<style>
+  .feeds {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+  }
+  .feed-card {
+    display: flex;
+    flex-direction: column;
+    background: var(--paper-card);
+    border: 1.5px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 1.1rem 1.2rem;
+  }
+  .feed-card h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 1.15rem;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    margin-bottom: 0.45rem;
+  }
+  .feed-icon { flex: none; display: flex; width: 1.05rem; color: var(--accent); }
+  .feed-icon svg { width: 1.05rem; height: 1.05rem; display: block; }
+  .feed-blurb {
+    flex: 1;
+    font-size: 0.97rem;
+    color: var(--ink-soft);
+    line-height: 1.55;
+    margin-bottom: 1rem;
+  }
+  .feed-url {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+  }
+  .feed-url a {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1.5px dashed var(--rule-strong);
+    overflow-wrap: anywhere;
+    transition: 0.15s;
+  }
+  .feed-url a:hover { border-bottom-color: var(--accent); }
+  .copy {
+    flex: none;
+    font: inherit;
+    font-size: 0.75rem;
+    color: var(--ink-soft);
+    background: none;
+    border: 1.5px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 0.1rem 0.5rem;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .copy:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .feeds-note {
+    margin-top: 1.5rem;
+    max-width: 620px;
+    font-size: 0.97rem;
+    color: var(--ink-soft);
+    line-height: 1.6;
+  }
+</style>
