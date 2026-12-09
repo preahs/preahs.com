@@ -9,6 +9,8 @@
 #    some-recipe-slug:
 #      title: Recipe Name
 #      url: https://example.com/recipe/
+#      # ...or, for one of my own: book: <cookbook filename>
+#      # e.g. book: tuna-salad-sandwich  (links to /cookbook/...)
 #      made: 2026-10-19            # date you cooked it
 #      kind: main                  # main | soup | salad | drink | dessert | bread (picks the icon)
 #      note: Optional one-liner    # shown on /recipes
@@ -58,3 +60,39 @@ slow-cooker-chicken-tikka-masala:
   url: https://www.budgetbytes.com/slow-cooker-chicken-tikka-masala/
   made: 2026-11-17
   kind: main
+
+baked-frozen-fish-white-wine-mushrooms:
+  title: Baked-from-Frozen White Fish with White Wine Mushrooms
+  book: baked-frozen-fish-white-wine-mushrooms
+  made: 2026-11-22
+  kind: main
+
+smoky-sardine-kidney-bean-gratin:
+  title: Smoky Sardine and Kidney Bean Gratin
+  book: smoky-sardine-kidney-bean-gratin
+  made: 2026-11-30
+  kind: main
+
+lemon-garlic-orzo-spinach:
+  title: Lemon Garlic Orzo with Spinach
+  book: lemon-garlic-orzo-spinach
+  made: 2026-12-01
+  kind: main
+
+tuna-salad-sandwich:
+  title: Tuna Salad Sandwich
+  book: tuna-salad-sandwich
+  made: 2026-12-06
+  kind: main
+
+vegan-bean-and-cheese-enchiladas:
+  title: Vegan Bean and "Cheese" Enchiladas
+  book: vegan-bean-and-cheese-enchiladas
+  made: 2026-12-08
+  kind: main
+
+crispy-tofu-ranch-quinoa-bowls:
+  title: Crispy Tofu Ranch Quinoa Bowls
+  book: crispy-tofu-ranch-quinoa-bowls
+  made: 2026-12-09
+  kind: salad

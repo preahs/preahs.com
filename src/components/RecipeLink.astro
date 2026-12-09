@@ -15,6 +15,8 @@ interface Props {
 }
 
 const { title, url, kind, sub } = Astro.props;
+// Outside recipes open in a new tab; cookbook pages stay on the site.
+const external = /^https?:\/\//.test(url);
 
 // Lucide-style outline icons, one per recipe kind.
 const ICON: Record<RecipeKind, string> = {
@@ -27,13 +29,13 @@ const ICON: Record<RecipeKind, string> = {
 };
 ---
 
-<a class="recipe" href={url} target="_blank" rel="noopener noreferrer">
+<a class="recipe" href={url} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>
   <span class="ic" aria-hidden="true">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" set:html={ICON[kind]}></svg>
   </span>
   <span class="txt">
     <span class="t">{title}</span>
-    <span class="d">{sub} <span aria-hidden="true">&#8599;</span></span>
+    <span class="d">{sub} <span aria-hidden="true">{external ? '\u2197' : '\u2192'}</span></span>
   </span>
 </a>
 

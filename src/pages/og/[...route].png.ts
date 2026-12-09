@@ -37,6 +37,14 @@ const STATIC_PAGES: { route: string; card: OgCard }[] = [
     card: { title: 'Homelab', meta: 'Hardware, services, networking, and what runs on them' },
   },
   {
+    route: 'recipes',
+    card: { title: 'Recipes', meta: "A running log of what I've been cooking", section: 'Recipes' },
+  },
+  {
+    route: 'cookbook',
+    card: { title: "Preah's Cookbook", meta: 'Recipes of my own', section: 'Cookbook' },
+  },
+  {
     route: '404',
     card: { title: 'Page not found', meta: "Nothing's brewing here", section: '404' },
   },
@@ -45,6 +53,7 @@ const STATIC_PAGES: { route: string; card: OgCard }[] = [
 export async function getStaticPaths() {
   const posts = await getCollection('blog', ({ data }) => !data.draft);
   const docs = await getCollection('docs', ({ data }) => !data.draft);
+  const cookbook = await getCollection('cookbook', ({ data }) => !data.draft);
 
   const fromCollection = (
     entries: typeof posts | typeof docs,
@@ -64,6 +73,14 @@ export async function getStaticPaths() {
     ...STATIC_PAGES.map((p) => ({ params: { route: p.route }, props: p.card })),
     ...fromCollection(posts, 'blog', 'Blog'),
     ...fromCollection(docs, 'docs', 'Docs'),
+    ...cookbook.map((r) => ({
+      params: { route: `cookbook/${r.id}` },
+      props: {
+        title: r.data.title,
+        meta: `Serves ${r.data.servings} · ${r.data.totalTime}`,
+        section: 'Cookbook',
+      } satisfies OgCard,
+    })),
   ];
 }
 

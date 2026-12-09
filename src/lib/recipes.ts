@@ -3,6 +3,7 @@
 // ============================================================
 
 import { getCollection } from 'astro:content';
+import { cookbookHref } from './cookbook';
 
 export type RecipeKind = 'main' | 'soup' | 'salad' | 'drink' | 'dessert' | 'bread';
 
@@ -13,6 +14,8 @@ export interface Recipe {
   made: Date;
   kind: RecipeKind;
   source: string;
+  /** True when it links into my own cookbook rather than an outside site. */
+  mine: boolean;
   note?: string;
 }
 
@@ -31,15 +34,21 @@ export function formatMonth(date: Date): string {
 /** All recipes, newest first; same-day entries alphabetical. */
 export async function getRecipes(): Promise<Recipe[]> {
   const entries = await getCollection('recipes');
-  const recipes = entries.map(({ id, data }) => ({
-    id,
-    title: data.title,
-    url: data.url,
-    made: data.made,
-    kind: data.kind,
-    source: new URL(data.url).hostname.replace(/^www\./, ''),
-    note: data.note,
-  }));
+  const recipes = entries.map(({ id, data }) => {
+    // The schema guarantees exactly one of `url` / `book`.
+    const mine = Boolean(data.book);
+    const url = data.book ? cookbookHref(data.book.id) : data.url!;
+    return {
+      id,
+      title: data.title,
+      url,
+      made: data.made,
+      kind: data.kind,
+      source: mine ? 'my cookbook' : new URL(url).hostname.replace(/^www\./, ''),
+      mine,
+      note: data.note,
+    };
+  });
   return recipes.sort(
     (a, b) => b.made.valueOf() - a.made.valueOf() || a.title.localeCompare(b.title),
   );

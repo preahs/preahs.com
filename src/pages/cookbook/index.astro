@@ -1,0 +1,264 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getChapters, formatNo } from '../../lib/cookbook';
+
+const chapters = await getChapters();
+const total = chapters.reduce((n, ch) => n + ch.recipes.length, 0);
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+
+// Tag filter: every tag in the book, most-used first, then A-Z.
+const allRecipes = chapters.flatMap((ch) => ch.recipes);
+const tagCounts = new Map<string, number>();
+for (const r of allRecipes) for (const t of r.entry.data.tags) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
+const tags = [...tagCounts.keys()].sort(
+  (a, b) => tagCounts.get(b)! - tagCounts.get(a)! || a.localeCompare(b),
+);
+// Matched as "|tag|" so a tag never matches inside a longer one.
+const tagAttr = (t: string[]) => `|${t.join('|')}|`;
+---
+
+<BaseLayout
+  title="Cookbook"
+  description="My own recipes, written down properly: ingredients, steps, and notes."
+  active="recipes"
+>
+  <section class="hero title-page">
+    <h1>Preah's Cookbook</h1>
+    <p class="hero-sub">
+      Dishes I've worked out myself, written down properly so I can make them
+      again (and so you can too). A lot of it is built around religious fasting days, so
+      each recipe says what it fits: fish, wine, oil, or fully vegan.
+    </p>
+    <p class="count">
+      {total} {total === 1 ? 'recipe' : 'recipes'} in {chapters.length}
+      {chapters.length === 1 ? ' chapter' : ' chapters'} ·{' '}
+      <a class="more" href="/recipes">cooking log &#8594;</a>
+    </p>
+  </section>
+
+  {tags.length > 0 && (
+    <div class="filter" id="filter">
+      <div class="filter-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.41 0l7.3-7.3a1 1 0 0 0 0-1.41L12 2Z"/><circle cx="7" cy="7" r="1" fill="currentColor"/></svg>
+        Filter by tag
+      </div>
+      <div class="filter-tags">
+        <button type="button" class="ftag selected" data-tag="" aria-pressed="true">all</button>
+        {tags.map((t) => (
+          <button type="button" class="ftag" data-tag={t} aria-pressed="false">
+            {t}<span class="n">{tagCounts.get(t)}</span>
+          </button>
+        ))}
+      </div>
+      <p class="here" id="here" aria-live="polite"></p>
+    </div>
+  )}
+
+  <nav class="contents" aria-label="Contents">
+    {chapters.map((ch, i) => (
+      <section class="block chapter" id={ch.course}>
+        <div class="block-head">
+          <h2>{ch.title}</h2>
+          <span class="more-static">Chapter {ROMAN[i] ?? i + 1}</span>
+        </div>
+
+        <ol class="toc">
+          {ch.recipes.map((r) => (
+            <li data-tags={tagAttr(r.entry.data.tags)}>
+              <a href={r.href} class="toc-row">
+                <span class="no">{formatNo(r.no)}</span>
+                <span class="body">
+                  <span class="line">
+                    <span class="t">{r.entry.data.title}</span>
+                    <span class="leader" aria-hidden="true"></span>
+                    <span class="time">{r.entry.data.totalTime.replace(/\s*\(.*\)$/, '')}</span>
+                  </span>
+                  <span class="desc">{r.entry.data.description}</span>
+                  {r.entry.data.fasting && (
+                    <span class="fast">{r.entry.data.fasting.split('.')[0]}</span>
+                  )}
+                </span>
+              </a>
+              {r.entry.data.tags.length > 0 && (
+                <div class="row-tags">
+                  {r.entry.data.tags.map((t) => (
+                    <a class="rtag" href={`/cookbook?tag=${encodeURIComponent(t)}`} data-tag={t}>{t}</a>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+    ))}
+  </nav>
+
+  <p class="empty" id="empty" hidden>No recipes with this tag yet.</p>
+</BaseLayout>
+
+<noscript>
+  <style>
+    /* The filter needs JS; the contents do not. */
+    #filter { display: none; }
+  </style>
+</noscript>
+
+<script>
+  const rows = [...document.querySelectorAll<HTMLLIElement>('.toc li[data-tags]')];
+  const chapters = [...document.querySelectorAll<HTMLElement>('.chapter')];
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.ftag')];
+  const here = document.getElementById('here')!;
+  const empty = document.getElementById('empty')!;
+  const known = buttons.map((b) => b.dataset.tag).filter(Boolean) as string[];
+
+  let selected: string | null = null; // null = everything
+
+  function apply() {
+    let count = 0;
+    for (const row of rows) {
+      const match = selected === null || row.dataset.tags!.includes(`|${selected}|`);
+      row.hidden = !match;
+      if (match) count++;
+    }
+    // Hide chapters left empty, and fix the dashed separators between visible rows.
+    for (const ch of chapters) {
+      const visible = [...ch.querySelectorAll<HTMLLIElement>('li[data-tags]')].filter((r) => !r.hidden);
+      ch.hidden = visible.length === 0;
+      visible.forEach((r, i) => r.classList.toggle('first-visible', i === 0));
+    }
+    empty.hidden = count !== 0;
+
+    here.textContent = '';
+    if (selected !== null) {
+      const b = document.createElement('b');
+      b.textContent = selected;
+      here.append('Tagged ', b, ` · ${count} ${count === 1 ? 'recipe' : 'recipes'}`);
+    }
+
+    for (const btn of buttons) {
+      const on = (btn.dataset.tag || null) === selected;
+      btn.classList.toggle('selected', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+    for (const t of document.querySelectorAll<HTMLElement>('.rtag')) {
+      t.classList.toggle('selected', t.dataset.tag === selected);
+    }
+
+    const url = new URL(location.href);
+    if (selected) url.searchParams.set('tag', selected);
+    else url.searchParams.delete('tag');
+    history.replaceState(null, '', url);
+  }
+
+  function choose(tag: string | null) {
+    selected = selected === tag ? null : tag;
+    apply();
+  }
+
+  buttons.forEach((b) => b.addEventListener('click', () => choose(b.dataset.tag || null)));
+  // Row tags are real links (so they work without JS); with JS, filter in place.
+  document.querySelectorAll<HTMLAnchorElement>('.rtag').forEach((a) =>
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      choose(a.dataset.tag!);
+      document.getElementById('filter')?.scrollIntoView({ block: 'start' });
+    }),
+  );
+
+  // Honour ?tag= (e.g. from a recipe page's tag pills), only for real tags.
+  const param = new URLSearchParams(location.search).get('tag');
+  if (param && known.includes(param)) selected = param;
+  apply();
+</script>
+
+<style>
+  .title-page .count {
+    font-family: var(--font-mono); font-size: 0.78rem; color: var(--ink-faint);
+    letter-spacing: 0.02em;
+  }
+
+  /* ---------- tag filter ---------- */
+  .filter {
+    border: 1.5px solid var(--rule); border-radius: var(--radius);
+    background: var(--paper-card); padding: 1rem 1.2rem; margin: 0.5rem 0 0.5rem;
+    scroll-margin-top: 1rem;
+  }
+  .filter-label {
+    display: flex; align-items: center; gap: 0.5rem;
+    font-family: var(--font-mono); font-size: 0.75rem; font-weight: 500;
+    text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-faint);
+    margin-bottom: 0.75rem;
+  }
+  .filter-label svg { width: 1rem; height: 1rem; flex: none; }
+  .filter-tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .ftag {
+    display: inline-flex; align-items: baseline; gap: 0.35rem; cursor: pointer;
+    font-family: var(--font-mono); font-size: 0.78rem; color: var(--accent);
+    padding: 0.2em 0.75em; border: 1px solid var(--rule-strong); border-radius: 999px;
+    background: var(--paper); transition: border-color 0.13s, background 0.13s;
+  }
+  .ftag:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .ftag.selected { border-color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+  .ftag .n { font-size: 0.68rem; color: var(--ink-faint); }
+  .here {
+    font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-faint);
+    margin-top: 0.75rem;
+  }
+  .here:empty { display: none; }
+  .here :global(b) { color: var(--accent); font-weight: 500; }
+  .chapter[hidden], .toc li[hidden] { display: none; }
+  .empty { color: var(--ink-faint); font-style: italic; padding: 1.5rem 0; }
+
+  .toc { list-style: none; display: flex; flex-direction: column; }
+  .toc li { padding-bottom: 1rem; }
+  .toc li + li { border-top: 1.5px dashed var(--rule); }
+  .toc li + li.first-visible { border-top: none; }
+
+  .row-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-left: 4.6rem; }
+  .rtag {
+    font-family: var(--font-mono); font-size: 0.7rem; color: var(--accent); text-decoration: none;
+    padding: 0.05em 0.55em; border: 1px solid var(--rule-strong); border-radius: 999px;
+    background: var(--paper-card); transition: border-color 0.13s, background 0.13s;
+  }
+  .rtag:hover, .rtag.selected { border-color: var(--accent); background: var(--accent-soft); }
+
+  .toc-row {
+    display: flex; gap: 1rem; align-items: baseline;
+    padding: 1rem 0 0.6rem; text-decoration: none; color: inherit;
+  }
+  .no {
+    flex: none; width: 3.6rem;
+    font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0.04em;
+    color: var(--accent);
+  }
+  .body { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; flex: 1; }
+  .line { display: flex; align-items: baseline; gap: 0.6rem; }
+  .t {
+    font-family: var(--font-display); font-weight: 500; font-size: 1.28rem;
+    line-height: 1.25; letter-spacing: -0.01em; color: var(--ink);
+    transition: color 0.15s;
+  }
+  .toc-row:hover .t { color: var(--accent); }
+  .leader {
+    flex: 1; min-width: 1.5rem;
+    border-bottom: 2px dotted var(--rule-strong);
+    transform: translateY(-0.3em);
+  }
+  .time {
+    flex: none; font-family: var(--font-mono); font-size: 0.74rem; color: var(--ink-soft);
+  }
+  .desc { font-size: 0.98rem; line-height: 1.55; color: var(--ink-soft); max-width: 640px; }
+  .fast {
+    align-self: flex-start;
+    font-family: var(--font-mono); font-size: 0.7rem; color: var(--ink-faint);
+    padding: 0.1em 0.6em; border: 1px solid var(--rule); border-radius: 999px;
+    background: var(--paper-card);
+  }
+
+  @media (max-width: 560px) {
+    .toc-row { flex-direction: column; gap: 0.35rem; }
+    .leader { display: none; }
+    .line { justify-content: space-between; }
+    .row-tags { margin-left: 0; }
+  }
+</style>

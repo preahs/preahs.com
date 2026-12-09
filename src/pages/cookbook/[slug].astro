@@ -1,0 +1,385 @@
+---
+// ============================================================
+//  /cookbook/<slug> — one recipe page of the book.
+// ============================================================
+
+import { render, getEntries } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getBook, cookbookHref, formatNo, type BookRecipe } from '../../lib/cookbook';
+
+export async function getStaticPaths() {
+  const book = await getBook();
+  return book.map((recipe, i) => ({
+    params: { slug: recipe.slug },
+    props: { recipe, prev: book[i - 1], next: book[i + 1] },
+  }));
+}
+
+interface Props {
+  recipe: BookRecipe;
+  prev?: BookRecipe;
+  next?: BookRecipe;
+}
+
+const { recipe, prev, next } = Astro.props;
+const { data } = recipe.entry;
+const { Content } = await render(recipe.entry);
+const pairs = (await getEntries(data.pairsWith)).filter((p) => p && !p.data.draft);
+
+const times = [
+  data.prepTime && `Prep ${data.prepTime}`,
+  data.cookTime && `Cook ${data.cookTime}`,
+  `Total ${data.totalTime}`,
+].filter(Boolean).join(' · ');
+---
+
+<BaseLayout
+  title={data.title}
+  description={data.description}
+  ogType="article"
+  active="recipes"
+  narrow
+>
+  <article class="recipe-page" data-slug={recipe.slug}>
+    <header class="head">
+      <div class="crumb">
+        <a href="/cookbook">Cookbook</a>
+        <span class="sep">&#8594;</span>
+        <a href={`/cookbook#${data.course}`}>{recipe.chapter}</a>
+        <span class="sep">&#8594;</span>
+        <span>{formatNo(recipe.no)}</span>
+      </div>
+      <h1>{data.title}</h1>
+      <p class="lede">{data.description}</p>
+
+      <dl class="meta-box">
+        <div class="meta-row">
+          <dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Serves</dt>
+          <dd>{data.servings}</dd>
+        </div>
+        <div class="meta-row">
+          <dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Time</dt>
+          <dd>{times}</dd>
+        </div>
+        {data.fasting && (
+          <div class="meta-row">
+            <dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>Fasting</dt>
+            <dd>{data.fasting}</dd>
+          </div>
+        )}
+        {data.equipment.length > 0 && (
+          <div class="meta-row">
+            <dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h20"/><path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8"/><path d="m4 8 16-4"/><path d="m8.86 6.78-.45-1.81a2 2 0 0 1 1.45-2.43l1.94-.48a2 2 0 0 1 2.43 1.46l.45 1.8"/></svg>Equipment</dt>
+            <dd>{data.equipment.join(', ')}</dd>
+          </div>
+        )}
+        {data.tags.length > 0 && (
+          <div class="meta-row">
+            <dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29a1 1 0 0 0 1.41 0l7.3-7.3a1 1 0 0 0 0-1.41L12 2Z"/><circle cx="7" cy="7" r="1" fill="currentColor"/></svg>Tags</dt>
+            <dd class="tags">{data.tags.map((t) => <a class="tag-pill" href={`/cookbook?tag=${encodeURIComponent(t)}`}>{t}</a>)}</dd>
+          </div>
+        )}
+      </dl>
+
+      <div class="tools">
+        <button type="button" class="tool" id="wake" hidden aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <span>Keep screen on</span>
+        </button>
+        <button type="button" class="tool" id="reset">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>Clear checklist</span>
+        </button>
+        <button type="button" class="tool" id="print">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          <span>Print</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="prose">
+      <Content />
+    </div>
+
+    {pairs.length > 0 && (
+      <aside class="pairs">
+        <h2>Pairs with</h2>
+        {pairs.map((p) => (
+          <a class="pair" href={cookbookHref(p.id)}>
+            <span class="t">{p.data.title}</span>
+            <span class="d">{p.data.totalTime} · serves {p.data.servings}</span>
+          </a>
+        ))}
+      </aside>
+    )}
+
+    <footer class="foot">
+      <nav class="post-nav" aria-label="Recipe navigation">
+        {prev
+          ? <a href={prev.href} class="post-nav-item">
+              <div class="dir">&#8592; {formatNo(prev.no)}</div>
+              <div class="ttl">{prev.entry.data.title}</div>
+            </a>
+          : <span></span>}
+        {next &&
+          <a href={next.href} class="post-nav-item next">
+            <div class="dir">{formatNo(next.no)} &#8594;</div>
+            <div class="ttl">{next.entry.data.title}</div>
+          </a>}
+      </nav>
+      <p class="back"><a class="more" href="/cookbook">&#8592; back to the contents</a></p>
+    </footer>
+  </article>
+</BaseLayout>
+
+<script>
+  const page = document.querySelector<HTMLElement>('.recipe-page');
+  const key = `cookbook:${page?.dataset.slug}`;
+  const boxes = [...document.querySelectorAll<HTMLInputElement>('.prose input[type="checkbox"]')];
+
+  // Ingredient checklist: tick things off as you gather them; remembered per recipe.
+  let saved: number[] = [];
+  try { saved = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch {}
+  const save = () => {
+    const on = boxes.flatMap((b, i) => (b.checked ? [i] : []));
+    try {
+      if (on.length) localStorage.setItem(key, JSON.stringify(on));
+      else localStorage.removeItem(key);
+    } catch {}
+  };
+  boxes.forEach((box, i) => {
+    box.disabled = false;
+    box.checked = saved.includes(i);
+    const label = box.closest('li')?.textContent?.trim() ?? 'ingredient';
+    box.setAttribute('aria-label', label);
+    box.addEventListener('change', save);
+    // Let the whole line toggle the box, not just the tiny square.
+    box.closest('li')?.addEventListener('click', (e) => {
+      if (e.target === box || (e.target as HTMLElement).closest('a')) return;
+      box.checked = !box.checked;
+      save();
+    });
+  });
+  document.getElementById('reset')?.addEventListener('click', () => {
+    boxes.forEach((b) => (b.checked = false));
+    save();
+  });
+
+  // Big step numbers: "1. Heat the oven" -> styled number + title.
+  document.querySelectorAll<HTMLElement>('.prose h3').forEach((h) => {
+    const m = h.textContent?.match(/^(\d+)\.\s+(.*)$/);
+    if (!m) return;
+    h.classList.add('step');
+    h.textContent = '';
+    const n = document.createElement('span');
+    n.className = 'step-no';
+    n.textContent = m[1];
+    h.append(n, m[2]);
+  });
+
+  document.getElementById('print')?.addEventListener('click', () => window.print());
+
+  // Keep the screen awake while cooking (where the browser supports it).
+  const wakeBtn = document.getElementById('wake') as HTMLButtonElement | null;
+  if (wakeBtn && 'wakeLock' in navigator) {
+    wakeBtn.hidden = false;
+    let lock: WakeLockSentinel | null = null;
+    const set = (on: boolean) => {
+      wakeBtn.setAttribute('aria-pressed', String(on));
+      wakeBtn.querySelector('span')!.textContent = on ? 'Screen stays on' : 'Keep screen on';
+    };
+    const acquire = async () => {
+      try {
+        lock = await navigator.wakeLock.request('screen');
+        set(true);
+        lock.addEventListener('release', () => { if (document.visibilityState === 'visible') set(false); });
+      } catch { set(false); }
+    };
+    wakeBtn.addEventListener('click', async () => {
+      if (lock && !lock.released) { await lock.release(); lock = null; set(false); }
+      else await acquire();
+    });
+    // The lock drops when the tab is hidden; take it back on return.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && wakeBtn.getAttribute('aria-pressed') === 'true') acquire();
+    });
+  }
+</script>
+
+<style>
+  /* ---------- header ---------- */
+  .crumb {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem;
+    font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-faint);
+    margin-bottom: 0.9rem;
+  }
+  .crumb a { color: var(--accent); text-decoration: none; }
+  .crumb a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .crumb .sep { font-size: 0.8rem; }
+
+  .head h1 {
+    font-family: var(--font-display); font-weight: 500;
+    font-size: clamp(1.9rem, 4.5vw, 2.7rem); line-height: 1.08;
+    letter-spacing: -0.025em; color: var(--ink); margin-bottom: 0.9rem;
+  }
+  .lede { font-size: 1.15rem; line-height: 1.6; color: var(--ink-soft); margin-bottom: 1.5rem; }
+
+  .meta-box {
+    border: 1.5px dashed var(--rule); border-radius: var(--radius);
+    padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.5rem;
+  }
+  .meta-row { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.75rem; align-items: baseline; }
+  .meta-row dt {
+    display: flex; align-items: center; gap: 0.5rem;
+    font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--ink-faint);
+  }
+  .meta-row dt svg { width: 1rem; height: 1rem; flex: none; }
+  .meta-row dd { font-size: 0.98rem; color: var(--ink); }
+  .tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .tag-pill {
+    font-family: var(--font-mono); font-size: 0.74rem; color: var(--accent);
+    padding: 0.1em 0.6em; border: 1px solid var(--rule-strong); border-radius: 999px;
+    background: var(--paper-card); text-decoration: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .tag-pill:hover { border-color: var(--accent); background: var(--accent-soft); }
+  @media (max-width: 520px) {
+    .meta-row { grid-template-columns: 1fr; gap: 0.15rem; }
+  }
+
+  .tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0 2rem; }
+  .tool {
+    display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer;
+    font-family: var(--font-mono); font-size: 0.78rem; color: var(--accent);
+    padding: 0.45rem 0.9rem; border: 1.5px solid var(--rule-strong);
+    border-radius: var(--radius); background: var(--paper-card);
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .tool svg { width: 0.95rem; height: 0.95rem; }
+  .tool:hover, .tool[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .tool[hidden] { display: none; }
+
+  /* ---------- recipe body ---------- */
+  .prose { font-size: 1.08rem; line-height: 1.7; color: var(--ink); }
+  .prose :global(> * + *) { margin-top: 1.1rem; }
+  .prose :global(h2) {
+    font-family: var(--font-display); font-weight: 500; font-size: 1.6rem;
+    letter-spacing: -0.015em; line-height: 1.2; color: var(--ink);
+    margin-top: 2.75rem; padding-top: 1.25rem; border-top: 1.5px solid var(--rule);
+  }
+  .prose :global(h2:first-child) { margin-top: 0; }
+  .prose :global(h2::before) { content: '\2766'; color: var(--accent); margin-right: 0.5rem; font-size: 0.9em; }
+  .prose :global(h3) {
+    font-family: var(--font-display); font-weight: 500; font-size: 1.22rem;
+    color: var(--ink); margin-top: 1.9rem;
+  }
+  /* ingredient group headings */
+  .prose :global(h2#ingredients ~ h3:not(h2#instructions ~ h3)) {
+    font-family: var(--font-mono); font-size: 0.76rem; font-weight: 500;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint);
+    margin-top: 1.5rem;
+  }
+  .prose :global(h3.step) { display: flex; align-items: baseline; gap: 0.7rem; }
+  .prose :global(.step-no) {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 1.9rem; height: 1.9rem; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    font-family: var(--font-mono); font-size: 0.85rem; font-weight: 500;
+    transform: translateY(-0.1em);
+  }
+  .prose :global(strong) { font-weight: 600; }
+  .prose :global(a) {
+    color: var(--accent); text-decoration: underline; text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px; text-decoration-color: var(--accent-soft);
+  }
+  .prose :global(a:hover) { text-decoration-color: var(--accent); }
+  .prose :global(ul), .prose :global(ol) { padding-left: 1.4rem; }
+  .prose :global(li) { margin-top: 0.3rem; }
+  .prose :global(li::marker) { color: var(--accent); }
+
+  /* what each step uses: a compact aside under the step text */
+  .prose :global(h2#instructions ~ ul:not(h2#notes ~ ul)) {
+    font-size: 0.94rem; line-height: 1.55; color: var(--ink-soft);
+    background: var(--paper-card); border: 1.5px solid var(--rule); border-radius: var(--radius);
+    padding: 0.6rem 1rem 0.6rem 2.1rem;
+  }
+  .prose :global(h2#instructions ~ ul:not(h2#notes ~ ul) li) { margin-top: 0.1rem; }
+
+  /* ingredient checklist */
+  .prose :global(ul.contains-task-list) { padding-left: 0; list-style: none; }
+  .prose :global(li.task-list-item) {
+    list-style: none; display: flex; align-items: baseline; gap: 0.6rem;
+    padding: 0.3rem 0; border-bottom: 1.5px dashed var(--rule); cursor: pointer;
+    margin-top: 0;
+  }
+  .prose :global(li.task-list-item input) {
+    flex: none; width: 1.05em; height: 1.05em; accent-color: var(--accent);
+    cursor: pointer; transform: translateY(0.12em);
+  }
+  .prose :global(li.task-list-item:has(input:checked)) {
+    color: var(--ink-faint); text-decoration: line-through; text-decoration-color: var(--accent);
+  }
+
+  /* callouts (GitHub-style alerts) */
+  .prose :global(.markdown-alert) {
+    border-left: 4px solid; border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 0.8rem 1.1rem; font-size: 0.98rem;
+  }
+  .prose :global(.markdown-alert-title) {
+    font-family: var(--font-mono); font-size: 0.76rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.08em;
+    display: flex; align-items: center; gap: 0.45rem; margin-bottom: 0.35rem;
+  }
+  .prose :global(.markdown-alert p) { margin-top: 0.3rem; }
+  .prose :global(.markdown-alert p:first-of-type) { margin-top: 0; }
+  .prose :global(.markdown-alert ul) { margin-top: 0.3rem; }
+  .prose :global(.markdown-alert-note) { border-color: oklch(58% 0.16 250); background: oklch(96% 0.025 250); }
+  .prose :global(.markdown-alert-note .markdown-alert-title) { color: oklch(48% 0.18 250); }
+  .prose :global(.markdown-alert-tip) { border-color: oklch(56% 0.18 145); background: oklch(96% 0.03 145); }
+  .prose :global(.markdown-alert-tip .markdown-alert-title) { color: oklch(44% 0.20 145); }
+  .prose :global(.markdown-alert-warning) { border-color: oklch(68% 0.17 70); background: oklch(97% 0.03 80); }
+  .prose :global(.markdown-alert-warning .markdown-alert-title) { color: oklch(50% 0.18 60); }
+
+  /* ---------- pairs with ---------- */
+  .pairs { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1.5px solid var(--rule); }
+  .pairs h2 {
+    font-family: var(--font-mono); font-size: 0.76rem; font-weight: 500;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint);
+    margin-bottom: 0.75rem;
+  }
+  .pair {
+    display: flex; flex-direction: column; gap: 0.15rem; text-decoration: none;
+    padding: 0.85rem 1.1rem; border: 1.5px solid var(--rule-strong); border-radius: var(--radius);
+    background: var(--paper-card); transition: border-color 0.15s, background 0.15s;
+  }
+  .pair + .pair { margin-top: 0.5rem; }
+  .pair:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .pair .t { font-family: var(--font-display); font-weight: 500; font-size: 1.1rem; color: var(--ink); }
+  .pair .d { font-family: var(--font-mono); font-size: 0.74rem; color: var(--ink-faint); }
+
+  /* ---------- prev / next ---------- */
+  .foot { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1.5px solid var(--rule); }
+  .post-nav { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .post-nav-item {
+    flex: 1; min-width: 180px; text-decoration: none; color: inherit; display: block;
+    padding: 0.9rem 1.1rem; border: 1.5px solid var(--rule); border-radius: var(--radius);
+    transition: border-color 0.18s;
+  }
+  .post-nav-item:hover { border-color: var(--accent); }
+  .post-nav-item .dir { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-faint); margin-bottom: 0.3rem; }
+  .post-nav-item .ttl { font-family: var(--font-display); font-weight: 500; font-size: 1rem; color: var(--ink); }
+  .post-nav-item:hover .ttl { color: var(--accent); }
+  .post-nav-item.next { text-align: right; }
+  .back { margin-top: 1.25rem; }
+
+  /* ---------- print: just the recipe ---------- */
+  @media print {
+    :global(.site-head), :global(.site-foot), .tools, .foot, .pairs { display: none !important; }
+    :global(body) { background: #fff; }
+    .prose { font-size: 11pt; }
+    .prose :global(h2) { break-after: avoid; }
+    .prose :global(h3) { break-after: avoid; }
+    .prose :global(.markdown-alert) { break-inside: avoid; }
+  }
+</style>

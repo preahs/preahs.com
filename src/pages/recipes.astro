@@ -29,10 +29,14 @@ const oldest = recipes.at(-1);
     <h1>Recipes</h1>
     <p class="hero-sub">
       A running log of what I've been cooking, linked straight to the
-      original recipes. Sharing and keeping a diary at once.
+      original recipes (or to my own). Sharing and keeping a diary at once.
       {oldest && <> {recipes.length} {recipes.length === 1 ? 'dish' : 'dishes'} since {formatMonth(oldest.made)}.</>}
     </p>
+    <div class="hero-cta">
+      <a class="btn" href="/cookbook">Open my cookbook &#8594;</a>
+    </div>
   </section>
+
 
   {years.map(({ year, months }) => (
     <section class="block">
