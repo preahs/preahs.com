@@ -2,8 +2,8 @@
    PAPER / SKETCHBOOK — light theme (shared with blog)
    ============================================================ */
 :root {
-  --paper:        oklch(98.2% 0.005 90);
-  --paper-card:   oklch(99.4% 0.003 90);
+  --paper:        oklch(99.2% 0.002 90);
+  --paper-card:   oklch(100% 0 0);
   --ink:          oklch(28% 0.02 80);
   --ink-soft:     oklch(45% 0.02 80);
   --ink-faint:    oklch(60% 0.015 80);
