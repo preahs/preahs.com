@@ -31,6 +31,14 @@ const times = [
   data.cookTime && `Cook ${data.cookTime}`,
   `Total ${data.totalTime}`,
 ].filter(Boolean).join(' · ');
+
+// "8", "3 bowls", "2 (6 to 8 enchiladas)" -> base 8 / 3 / 2 plus the rest.
+// The rest is kept when servings change only if it has no numbers in it
+// ("bowls" yes; "(6 to 8 enchiladas)" only at the original count).
+const servingsMatch = data.servings.match(/^(\d+)\s*(.*)$/);
+const baseServings = servingsMatch ? Number(servingsMatch[1]) : null;
+const servingsRest = servingsMatch?.[2] ?? '';
+const restIsUnit = !/\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|half)\b/i.test(servingsRest);
 ---
 
 <BaseLayout
@@ -55,7 +63,17 @@ const times = [
       <dl class="meta-box">
         <div class="meta-row">
           <dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Serves</dt>
-          <dd>{data.servings}</dd>
+          {baseServings
+            ? <dd class="servings" data-base={baseServings}>
+                <span class="stepper">
+                  <button type="button" class="step-btn" data-step="-1" aria-label="Fewer servings" hidden>&minus;</button>
+                  <output class="count" aria-live="polite">{baseServings}</output>
+                  <button type="button" class="step-btn" data-step="1" aria-label="More servings" hidden>+</button>
+                </span>
+                {servingsRest && <span class={restIsUnit ? 'rest' : 'rest base-only'}>{servingsRest}</span>}
+                <button type="button" class="scaled-note" hidden></button>
+              </dd>
+            : <dd>{data.servings}</dd>}
         </div>
         <div class="meta-row">
           <dt><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Time</dt>
@@ -177,6 +195,126 @@ const times = [
     h.append(n, m[2]);
   });
 
+  // ---------- servings: scale amounts with − / + ----------
+  // Scales the ingredient lists and each step's "uses" list (not step text
+  // or notes). Leaves alone: times, temperatures and sizes ("15 min",
+  // "400°F", "1 inch"), package sizes in parentheses ("(15 oz)"), and bold.
+  const servingsEl = document.querySelector<HTMLElement>('.servings');
+  if (servingsEl) {
+    const base = Number(servingsEl.dataset.base);
+    const countEl = servingsEl.querySelector('output')!;
+    const note = servingsEl.querySelector<HTMLButtonElement>('.scaled-note')!;
+    const baseOnly = servingsEl.querySelector<HTMLElement>('.base-only');
+    const servingsKey = `${key}:servings`;
+
+    // Top-level lists under the Ingredients and Instructions headings.
+    const lists: HTMLElement[] = [];
+    let section = '';
+    for (const el of document.querySelectorAll<HTMLElement>('.prose > *')) {
+      if (el.tagName === 'H2') section = el.id;
+      else if (el.tagName === 'UL' && (section === 'ingredients' || section === 'instructions')) lists.push(el);
+    }
+
+    // Each text node with its original text, and whether it starts inside "( )".
+    const nodes: { node: Text; text: string; inParens: number }[] = [];
+    for (const list of lists) {
+      for (const li of list.querySelectorAll('li')) {
+        let depth = 0;
+        const walker = document.createTreeWalker(li, NodeFilter.SHOW_TEXT, {
+          acceptNode: (n) =>
+            n.parentElement?.closest('strong, a, code') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+        });
+        for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+          // Nested lists get their own pass from querySelectorAll.
+          if (n.parentElement?.closest('li') !== li) continue;
+          nodes.push({ node: n, text: n.data, inParens: depth });
+          for (const ch of n.data) depth += ch === '(' ? 1 : ch === ')' ? -1 : 0;
+        }
+      }
+    }
+
+    // An amount or a range ("1 1/2", "3/4", "6 to 8"), then a peek at the unit.
+    const Q = String.raw`\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?`;
+    const NUM = new RegExp(
+      String.raw`(${Q})(?:(\s+to\s+)(${Q}))?(?=(\s*(?:°|-?inch|min\b|minutes?\b|hours?\b|hrs?\b|sec\b|seconds?\b|oz\b))?)`,
+      'g',
+    );
+    const parse = (s: string) => {
+      const [a, b] = s.trim().split(/\s+/);
+      const frac = (f: string) => { const [n, d] = f.split('/').map(Number); return d ? n / d : n; };
+      return b ? frac(a) + frac(b) : frac(a);
+    };
+    const FRACS: [number, string][] = [
+      [0, ''], [1 / 8, '1/8'], [1 / 4, '1/4'], [1 / 3, '1/3'], [1 / 2, '1/2'],
+      [2 / 3, '2/3'], [3 / 4, '3/4'], [1, ''],
+    ];
+    const format = (v: number) => {
+      if (v >= 10) return String(Math.round(v));
+      let whole = Math.floor(v);
+      const [f, label] = FRACS.reduce((best, c) => (Math.abs(c[0] - (v - whole)) < Math.abs(best[0] - (v - whole)) ? c : best));
+      if (f === 1) whole += 1;
+      if (whole === 0 && !label) return '1/8'; // never scale down to nothing
+      return [whole || '', label].filter(Boolean).join(' ');
+    };
+
+    const scaleText = (text: string, factor: number, startDepth: number) => {
+      let out = '';
+      let depth = startDepth;
+      let last = 0;
+      text.replace(NUM, (m, lo: string, to: string | undefined, hi: string | undefined, unit: string | undefined, offset: number) => {
+        // Track parentheses up to this number.
+        for (const ch of text.slice(last, offset)) depth += ch === '(' ? 1 : ch === ')' ? -1 : 0;
+        out += text.slice(last, offset);
+        last = offset + m.length;
+        const isOz = unit !== undefined && /^\s*oz/.test(unit);
+        const isSize = unit !== undefined && !isOz; // time, temp, inches: never scale
+        const isPackage = isOz && depth > 0; // "(15 oz)", "(about 4 oz each)"
+        if (isSize || isPackage) { out += m; return m; }
+        // Single spoon amounts move to the unit that reads best:
+        // 3 tsp -> 1 tbsp, 4 tbsp -> 1/4 cup, 1/4 tbsp -> 3/4 tsp.
+        const spoon = !hi && text.slice(last).match(/^\s*(tsp|tbsp)\b/);
+        if (spoon) {
+          const tsp = parse(lo) * factor * (spoon[1] === 'tbsp' ? 3 : 1);
+          const [amount, unit] = tsp >= 12 ? [tsp / 48, 'cup'] : tsp >= 3 ? [tsp / 3, 'tbsp'] : [tsp, 'tsp'];
+          out += `${format(amount)} ${unit}`;
+          last += spoon[0].length;
+          return m;
+        }
+        out += format(parse(lo) * factor) + (hi ? to + format(parse(hi) * factor) : '');
+        return m;
+      });
+      return out + text.slice(last);
+    };
+
+    const apply = (n: number) => {
+      const factor = n / base;
+      nodes.forEach(({ node, text, inParens }) => {
+        node.data = factor === 1 ? text : scaleText(text, factor, inParens);
+      });
+      countEl.textContent = String(n);
+      servingsEl.querySelector<HTMLButtonElement>('[data-step="-1"]')!.disabled = n <= 1;
+      if (baseOnly) baseOnly.hidden = n !== base;
+      note.hidden = n === base;
+      note.textContent = `Scaled from ${base} · reset`;
+      try {
+        if (n === base) localStorage.removeItem(servingsKey);
+        else localStorage.setItem(servingsKey, String(n));
+      } catch {}
+    };
+
+    let current = base;
+    try { current = Number(localStorage.getItem(servingsKey)) || base; } catch {}
+    servingsEl.querySelectorAll<HTMLButtonElement>('.step-btn').forEach((btn) => {
+      btn.hidden = false;
+      btn.addEventListener('click', () => {
+        current = Math.max(1, current + Number(btn.dataset.step));
+        apply(current);
+      });
+    });
+    note.addEventListener('click', () => apply((current = base)));
+    if (current !== base) apply(current);
+  }
+
   document.getElementById('print')?.addEventListener('click', () => window.print());
 
   // Keep the screen awake while cooking (where the browser supports it).
@@ -237,6 +375,28 @@ const times = [
   .meta-row dt svg { width: 1rem; height: 1rem; flex: none; }
   .meta-row dd { font-size: 0.98rem; color: var(--ink); }
   .tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+
+  /* servings stepper */
+  .servings { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .stepper { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .step-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 1.7rem; height: 1.7rem; padding: 0; cursor: pointer;
+    font-family: var(--font-mono); font-size: 1rem; line-height: 1; color: var(--accent);
+    border: 1.5px solid var(--rule-strong); border-radius: var(--radius);
+    background: var(--paper-card); transition: border-color 0.15s, background 0.15s;
+  }
+  .step-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+  .step-btn:disabled { opacity: 0.4; cursor: default; }
+  .step-btn[hidden] { display: none; }
+  .count { min-width: 1.6ch; text-align: center; font-variant-numeric: tabular-nums; }
+  .rest[hidden] { display: none; }
+  .scaled-note {
+    font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-faint);
+    background: none; border: none; padding: 0; cursor: pointer;
+  }
+  .scaled-note:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+  .scaled-note[hidden] { display: none; }
   .tag-pill {
     font-family: var(--font-mono); font-size: 0.74rem; color: var(--accent);
     padding: 0.1em 0.6em; border: 1px solid var(--rule-strong); border-radius: 999px;
@@ -375,7 +535,8 @@ const times = [
 
   /* ---------- print: just the recipe ---------- */
   @media print {
-    :global(.site-head), :global(.site-foot), .tools, .foot, .pairs { display: none !important; }
+    :global(.site-head), :global(.site-foot), .tools, .foot, .pairs,
+    .step-btn, .scaled-note { display: none !important; }
     :global(body) { background: #fff; }
     .prose { font-size: 11pt; }
     .prose :global(h2) { break-after: avoid; }
